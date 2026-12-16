@@ -1,0 +1,12 @@
+build/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.user
+.vscode/
+.idea/
+__pycache__/
+*.png
+*.csv
+!docs/*.png
