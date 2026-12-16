@@ -43,3 +43,4 @@ target_link_libraries(fan-grille-cfd PRIVATE
 )
 
 install(TARGETS fan-grille-cfd RUNTIME DESTINATION bin)
+install(FILES fan-grille-cfd.desktop DESTINATION share/applications)

@@ -180,9 +180,9 @@ __kernel void collide_stream(
 
     float pi_norm = sqrt(pxx*pxx + pyy*pyy + pzz*pzz + 2.0f*(pxy*pxy + pxz*pxz + pyz*pyz));
     float tau_loc = tau0;
-    if (z >= nz - 8 && z < nz) {
-        float s = (float)(z - (nz - 8)) / 8.0f;
-        tau_loc += 0.25f * s * s;
+    if (z >= nz - 14 && z < nz) {
+        float s = (float)(z - (nz - 14)) / 14.0f;
+        tau_loc += 0.15f * s * s;
     }
     float tau_eff = 0.5f * (tau_loc + sqrt(tau_loc*tau_loc + 18.0f * Cs2 * pi_norm * inv_rho));
     float one_m_w = 1.0f - (1.0f / tau_eff);
@@ -221,7 +221,7 @@ __kernel void apply_bc(
     __global float* g,
     __global const uchar* solid,
     int nx, int ny, int nz,
-    float ux_in, float uz_in
+    float ux_in, float uz_in, float uz_target
 ) {
     int x = get_global_id(0);
     int y = get_global_id(1);
@@ -293,7 +293,7 @@ __kernel void apply_bc(
             float uz = jz_p * inv_rp;
             float u2 = ux*ux + uy*uy + uz*uz;
 
-            float dr_out = 0.95f * dr_p;
+            float dr_out = 1.7320508f * (uz - uz_target);
             float rho_out = 1.0f + dr_out;
             for (int i = 0; i < 19; ++i) {
                 float cu = (float)cx[i]*ux + (float)cy[i]*uy + (float)cz[i]*uz;
@@ -435,14 +435,14 @@ LbmRunResult runOpenClLbm(
 
     OclApi api;
     if (!api.load()) {
-        res.error = "libOpenCL.so.1 not available";
+        res.error = "Библиотека libOpenCL.so.1 недоступна в системе";
         return res;
     }
 
     cl_uint np = 0;
     api.clGetPlatformIDs(0, nullptr, &np);
     if (np == 0 || dev_info.cl_platform_idx >= static_cast<int>(np)) {
-        res.error = "OpenCL platform not found";
+        res.error = "Платформа OpenCL не найдена";
         return res;
     }
     std::vector<cl_platform_id> plats(np);
@@ -452,7 +452,7 @@ LbmRunResult runOpenClLbm(
     cl_uint nd = 0;
     api.clGetDeviceIDs(plat, CL_DEVICE_TYPE_ALL, 0, nullptr, &nd);
     if (nd == 0 || dev_info.cl_device_idx >= static_cast<int>(nd)) {
-        res.error = "OpenCL device not found";
+        res.error = "Устройство OpenCL не найдено";
         return res;
     }
     std::vector<cl_device_id> devs(nd);
@@ -462,7 +462,7 @@ LbmRunResult runOpenClLbm(
     cl_int err = 0;
     cl_context ctx = api.clCreateContext(nullptr, 1, &dev, nullptr, nullptr, &err);
     if (!ctx || err != 0) {
-        res.error = "clCreateContext failed (" + std::to_string(err) + ")";
+        res.error = "Ошибка clCreateContext (" + std::to_string(err) + ")";
         return res;
     }
     cl_command_queue q = api.clCreateCommandQueueWithProperties
@@ -470,7 +470,7 @@ LbmRunResult runOpenClLbm(
         : api.clCreateCommandQueue(ctx, dev, 0, &err);
     if (!q || err != 0) {
         api.clReleaseContext(ctx);
-        res.error = "clCreateCommandQueue failed (" + std::to_string(err) + ")";
+        res.error = "Ошибка clCreateCommandQueue (" + std::to_string(err) + ")";
         return res;
     }
 
@@ -479,7 +479,7 @@ LbmRunResult runOpenClLbm(
     if (err != 0) {
         char log[16384] = {};
         api.clGetProgramBuildInfo(prog, dev, CL_PROGRAM_BUILD_LOG, sizeof(log), log, nullptr);
-        res.error = std::string("OpenCL build failed: ") + log;
+        res.error = std::string("Ошибка компиляции OpenCL-ядра: ") + log;
         api.clReleaseProgram(prog);
         api.clReleaseCommandQueue(q);
         api.clReleaseContext(ctx);
@@ -509,7 +509,7 @@ LbmRunResult runOpenClLbm(
     if (on_log) {
         char msg[256];
         std::snprintf(msg, sizeof(msg),
-            "[GPU] %dx%dx%d (%.2fM nodes), dx=%.3f mm, U=%.2f m/s, dir=%+d, tau0=%.5f",
+            "[GPU] Сетка %dx%dx%d (%.2f млн узлов), dx=%.3f мм, U=%.2f м/с, напр.=%+d, tau0=%.5f",
             nx, ny, nz, N / 1e6, grid.dx_mm, cfg.U_phys, cfg.flow_dir, tau0);
         on_log(msg);
     }
@@ -530,7 +530,7 @@ LbmRunResult runOpenClLbm(
         api.clReleaseKernel(k_init); api.clReleaseKernel(k_step);
         api.clReleaseKernel(k_bc); api.clReleaseKernel(k_meas); api.clReleaseKernel(k_xz);
         api.clReleaseProgram(prog); api.clReleaseCommandQueue(q); api.clReleaseContext(ctx);
-        res.error = "GPU buffer allocation failed (out of VRAM?)";
+        res.error = "Не удалось выделить память GPU (недостаточно VRAM? Увеличьте шаг dx)";
         return res;
     }
 
@@ -605,6 +605,7 @@ LbmRunResult runOpenClLbm(
         api.clSetKernelArg(k_bc, 0, sizeof(cl_mem), &d_g1);
         api.clSetKernelArg(k_bc, 5, sizeof(float), &ux_in);
         api.clSetKernelArg(k_bc, 6, sizeof(float), &uz_in);
+        api.clSetKernelArg(k_bc, 7, sizeof(float), &uz_in);
         api.clEnqueueNDRangeKernel(q, k_bc, 2, nullptr, gsz_bc, nullptr, 0, nullptr, nullptr);
 
         std::swap(d_g0, d_g1);
@@ -637,7 +638,7 @@ LbmRunResult runOpenClLbm(
 
             if (!std::isfinite(dp_phys)) {
                 diverged = true;
-                res.error = "Solver diverged to NaN/Inf at step " + std::to_string(step);
+                res.error = "Расчёт разошёлся (NaN/Inf) на шаге " + std::to_string(step) + " — попробуйте уменьшить u_lat";
                 break;
             }
             if (step >= avg_start) dp_hist.push_back(dp_phys);
@@ -667,7 +668,7 @@ LbmRunResult runOpenClLbm(
             if (on_log && (step % 500 == 0 || step == cfg.max_steps)) {
                 char msg[256];
                 std::snprintf(msg, sizeof(msg),
-                    "  step %5d (%.1fs): dP=%.2f Pa (%.2f mmH2O), u_out/u_in=%.4f",
+                    "  шаг %5d (%.1f с): dP=%.2f Па (%.2f мм H2O), u_вых/u_вх=%.4f",
                     step, dt_s, dp_phys, dp_phys / 9.80665, u_ratio);
                 on_log(msg);
             }
@@ -735,7 +736,7 @@ LbmRunResult runCpuOpenMpLbm(
     if (on_log) {
         char msg[256];
         std::snprintf(msg, sizeof(msg),
-            "[CPU OpenMP %dT] %dx%dx%d (%.2fM nodes), dx=%.3f mm, U=%.2f m/s, dir=%+d, tau0=%.5f",
+            "[CPU OpenMP %d потоков] Сетка %dx%dx%d (%.2f млн узлов), dx=%.3f мм, U=%.2f м/с, напр.=%+d, tau0=%.5f",
             omp_get_max_threads(), nx, ny, nz, N / 1e6, grid.dx_mm, cfg.U_phys, cfg.flow_dir, tau0);
         on_log(msg);
     }
@@ -874,7 +875,7 @@ LbmRunResult runCpuOpenMpLbm(
                     float rho_p = 1.0f + dr_p, inv_rp = 1.0f / rho_p;
                     float ux = jx_p*inv_rp, uy = jy_p*inv_rp, uz = jz_p*inv_rp;
                     float u2 = ux*ux + uy*uy + uz*uz;
-                    float dr_out = 0.95f * dr_p, rho_out = 1.0f + dr_out;
+                    float dr_out = 1.7320508f * (uz - uz_in), rho_out = 1.0f + dr_out;
                     for (int i = 0; i < 19; ++i) {
                         float cu = cx[i]*ux + cy[i]*uy + cz[i]*uz;
                         float eq_p = static_cast<float>(w19[i]) * (dr_p + rho_p*(3.0f*cu + 4.5f*cu*cu - 1.5f*u2));
@@ -914,7 +915,7 @@ LbmRunResult runCpuOpenMpLbm(
             double dp_phys = dp_lat * rho_phys * (cfg.U_phys / cfg.u_lat) * (cfg.U_phys / cfg.u_lat);
             if (!std::isfinite(dp_phys)) {
                 diverged = true;
-                res.error = "Solver diverged to NaN/Inf at step " + std::to_string(step);
+                res.error = "Расчёт разошёлся (NaN/Inf) на шаге " + std::to_string(step) + " — попробуйте уменьшить u_lat";
                 break;
             }
             if (step >= avg_start) dp_hist.push_back(dp_phys);
@@ -954,7 +955,7 @@ LbmRunResult runCpuOpenMpLbm(
             if (on_log && (step % 500 == 0 || step == cfg.max_steps)) {
                 char msg[256];
                 std::snprintf(msg, sizeof(msg),
-                    "  step %5d (%.1fs): dP=%.2f Pa (%.2f mmH2O), u_out/u_in=%.4f",
+                    "  шаг %5d (%.1f с): dP=%.2f Па (%.2f мм H2O), u_вых/u_вх=%.4f",
                     step, dt_s, dp_phys, dp_phys / 9.80665, u_ratio);
                 on_log(msg);
             }
@@ -1013,8 +1014,8 @@ std::vector<ComputeDevice> enumerateComputeDevices() {
                         cd.cl_platform_idx = static_cast<int>(p);
                         cd.cl_device_idx = static_cast<int>(d);
                         cd.name = std::string("[GPU OpenCL] ") + dname;
-                        cd.details = std::string(pname) + ", " + std::to_string(cu) + " CUs, " +
-                                     std::to_string(vram / (1024ULL * 1024ULL)) + " MB";
+                        cd.details = std::string(pname) + ", " + std::to_string(cu) + " блоков CU, " +
+                                     std::to_string(vram / (1024ULL * 1024ULL)) + " МБ VRAM";
                         list.push_back(std::move(cd));
                     }
                 }
@@ -1023,8 +1024,8 @@ std::vector<ComputeDevice> enumerateComputeDevices() {
     }
     ComputeDevice cpu;
     cpu.is_opencl = false;
-    cpu.name = "[CPU OpenMP] Multi-threaded (" + std::to_string(omp_get_max_threads()) + " threads)";
-    cpu.details = "Fallback CPU D3Q19 solver";
+    cpu.name = "[CPU OpenMP] Многопоточный (" + std::to_string(omp_get_max_threads()) + " потоков)";
+    cpu.details = "Резервный CPU-решатель D3Q19";
     list.push_back(std::move(cpu));
     return list;
 }

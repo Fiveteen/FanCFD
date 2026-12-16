@@ -32,12 +32,12 @@ double FanSpec::evalPressurePa(double q_frac) const {
 
 std::vector<FanSpec> defaultFanPresets() {
     return {
-        {"ID-Cooling AT-120-K (120mm, 3000 RPM)", 83.0, 5.04, 3000.0, 114.0, 42.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
-        {"Phanteks T30-120 Advanced (3000 RPM)", 101.0, 7.11, 3000.0, 114.0, 44.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
-        {"Arctic P12 Max (120mm, 3300 RPM)", 81.04, 4.35, 3300.0, 114.0, 42.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
-        {"Noctua NF-A12x25 PWM (120mm, 2000 RPM)", 60.09, 2.34, 2000.0, 114.0, 42.0, FanCurveShape::Convex, FanMountMode::FlushAnnulus},
-        {"Typical 120mm Case Fan (1500 RPM)", 55.0, 1.45, 1500.0, 114.0, 40.0, FanCurveShape::Linear, FanMountMode::FlushAnnulus},
-        {"Typical 140mm Case Fan (1500 RPM)", 82.0, 1.60, 1500.0, 134.0, 44.0, FanCurveShape::Linear, FanMountMode::FlushAnnulus}
+        {"ID-Cooling AT-120-K (120 мм, 3000 об/мин)", 83.0, 5.04, 3000.0, 114.0, 42.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
+        {"Phanteks T30-120 Advanced (3000 об/мин)", 101.0, 7.11, 3000.0, 114.0, 44.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
+        {"Arctic P12 Max (120 мм, 3300 об/мин)", 81.04, 4.35, 3300.0, 114.0, 42.0, FanCurveShape::TypicalSP, FanMountMode::FlushAnnulus},
+        {"Noctua NF-A12x25 PWM (120 мм, 2000 об/мин)", 60.09, 2.34, 2000.0, 114.0, 42.0, FanCurveShape::Convex, FanMountMode::FlushAnnulus},
+        {"Типовой корпусный 120 мм (1500 об/мин)", 55.0, 1.45, 1500.0, 114.0, 40.0, FanCurveShape::Linear, FanMountMode::FlushAnnulus},
+        {"Типовой корпусный 140 мм (1500 об/мин)", 82.0, 1.60, 1500.0, 134.0, 44.0, FanCurveShape::Linear, FanMountMode::FlushAnnulus}
     };
 }
 
@@ -53,7 +53,6 @@ void fitDarcyForchheimer(const std::vector<CfdPoint>& pts, double& a_out, double
         b_out = pts[0].dp_pa / (u * u);
         return;
     }
-    // Least squares for dP = a*U + b*U^2
     double s11 = 0, s12 = 0, s22 = 0, rhs1 = 0, rhs2 = 0;
     for (const auto& p : pts) {
         double u = p.U_phys;
@@ -91,7 +90,6 @@ OperatingPoint solveOperatingPoint(const FanSpec& fan, double darcy_a, double fo
     const double Q_max = fan.maxFlowM3s();
     if (A <= 0.0 || Q_max <= 0.0) return op;
 
-    // Solve P_fan(q) - dP_grille(q) = 0 on q in [0, 1] by bisection
     auto diff_grille = [&](double q) {
         double U = (q * Q_max) / A;
         double dp_g = darcy_a * U + forchheimer_b * U * U;
@@ -115,7 +113,6 @@ OperatingPoint solveOperatingPoint(const FanSpec& fan, double darcy_a, double fo
     op.dp_mmh2o = op.dp_pa / 9.80665;
     op.k_at_op = (op.u_face_ms > 1e-6) ? (op.dp_pa / (0.5 * 1.184 * op.u_face_ms * op.u_face_ms)) : 0.0;
 
-    // Reference standard wire/honeycomb grille (K=1.0)
     auto diff_ref = [&](double q) {
         double U = (q * Q_max) / A;
         double dp_r = 0.5 * 1.184 * 1.0 * U * U;

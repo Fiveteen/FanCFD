@@ -1,48 +1,81 @@
 # FanGrilleCFD
 
-A native **Qt6 + OpenCL GPU / OpenMP CPU** 3D Lattice Boltzmann Method (D3Q19 Regularized + Smagorinsky LES) aerodynamic analyzer for 3D-printed PC fan grilles (`.stl`).
+Нативное настольное приложение (**Qt6 + OpenCL GPU / OpenMP CPU**) для 3D-аэродинамической CFD-продувки защитных и декоративных решёток вентиляторов в формате `.stl` методом решёточных уравнений Больцмана (**D3Q19 Regularized LBM + Smagorinsky LES**).
 
-Load any `.stl` grille mesh, inspect its internal geometry, run a 3D CFD airflow sweep on your GPU (AMD/NVIDIA/Intel via OpenCL, with automatic multi-threaded CPU OpenMP fallback), and automatically intersect the grille's Darcy–Forchheimer pressure-drop curve with your fan's **P–Q curve** to predict real-world **CFM loss** and operating static pressure.
+Программа позволяет загрузить любую 3D-модель сетки (`.stl`), проанализировать её внутреннюю геометрию, провести реальный 3D-расчёт обтекания на видеокарте (или многопоточном процессоре) и найти точку пересечения сопротивления сетки с напорно-расходной кривой **P–Q** конкретного вентилятора, чтобы заранее оценить реальную потерю воздушного потока (CFM / м³/ч).
 
-## Features
+---
 
-- **Fast Native STL Loader & Voxelizer**: Supports both Binary and ASCII `.stl` files with OpenMP-accelerated 2D-binned Z-ray parity voxelization.
-- **Geometric Diagnostics**: Computes 3D void porosity, straight-line-of-sight open area along Z, minimum Z-slice open area, wetted surface area, and hydraulic diameter ($D_h$).
-- **Two Domain Modes**:
-  - **Periodic Unit Cell**: High-resolution ($0.10\text{–}0.20\text{ mm}$) periodic lattice simulation for repeating grilles (gyroid, honeycomb, chevron, louver meshes).
-  - **Full Circular Fan Bore**: Non-periodic full-aperture simulation with shroud/hub masking for radial or asymmetric grilles.
-- **GPU-Accelerated 3D CFD Solver**:
-  - D3Q19 Regularized LBM + Smagorinsky Subgrid-Scale LES + Half-way Bounce-Back + Non-reflecting sponge/extrapolated outlet.
-  - Dynamically loads `libOpenCL.so.1` via `dlopen` (works on Mesa RusticL, ROCm, NVIDIA, Intel without compile-time OpenCL SDK headers).
-  - Built-in **CPU OpenMP fallback** if no OpenCL GPU is selected.
-- **Fan P–Q Curve Intersection**:
-  - Presets for **ID-Cooling AT-120-K (3000 RPM, 83 CFM, 5.04 mmH₂O)**, Phanteks T30, Arctic P12 Max, Noctua NF-A12x25, and custom fan specs.
-  - Real-time Darcy–Forchheimer fitting ($\Delta P(U) = a U + b U^2$) and comparison against a standard $K = 1.0$ wire/honeycomb grille.
-- **Live Visualization & Export**:
-  - Interactive XY cross-section slider and live XZ CFD velocity field ($|u|/U_{\text{in}}$) heatmap.
-  - Interactive P–Q curve chart with PNG export and Markdown report generation.
+## Основные функции
 
-## Build Requirements (Arch Linux / CachyOS / Ubuntu / Fedora)
+1. **Загрузчик и 3D-вокселизатор STL (`src/stl_voxelizer.cpp`):**
+   - Чтение бинарных (Binary) и текстовых (ASCII) `.stl` файлов.
+   - Параллельная OpenMP-вокселизация с расчётом объёмной 3D-пористости, прямой продуваемости по оси Z (line-of-sight), минимального открытого сечения по слоям, смоченной площади стенок и гидравлического диаметра $D_h = 4V / S$.
+2. **3D CFD-решатель на GPU и CPU (`src/lbm_solver.cpp`):**
+   - Модель `D3Q19` (Regularized LBM) с подсеточной турбулентностью Смагоринского (LES), полушаговым граничным условием прилипания (half-way bounce-back) и неотражающим выходом.
+   - Поддержка **OpenCL GPU** (AMD Radeon через Mesa RusticL/ROCm, NVIDIA, Intel) за счёт динамической загрузки `libOpenCL.so.1` через `dlopen` (не требует заголовков OpenCL SDK при сборке).
+   - Автоматический резервный режим **CPU OpenMP** для многопоточного расчёта на процессоре.
+3. **Расчёт рабочей точки вентилятора (`src/fan_curve.cpp`):**
+   - Аппроксимация данных продувки законом Дарси–Форхгеймера $\Delta P(U) = a\cdot U + b\cdot U^2$.
+   - Встроенные пресеты вентиляторов (**ID-Cooling AT-120-K 3000 RPM**, Phanteks T30, Arctic P12 Max, Noctua NF-A12x25, типовые корпусные 120/140 мм) и ручной ввод параметров.
+   - Сравнение с эталонной проволочной/сотовой решёткой ($K = 1.0$).
+4. **Визуализация и экспорт (`src/pq_chart_widget.cpp`, `src/slice_view_widget.cpp`):**
+   - Интерактивный график **P–Q** с рабочей точкой и сохранением в `PNG`.
+   - Послойный просмотр XY-срезов и живое 2D-поле скоростей $|u|/U_{\text{вх}}$ на XZ-срезе прямо во время симуляции.
+   - Экспорт отчёта в `Markdown (.md)` и встроенная вкладка **«Справка: функции и параметры»**.
 
-- C++20 compiler (`gcc` / `clang`)
-- `cmake >= 3.20`, `ninja` or `make`
-- `qt6-base` (`Core`, `Gui`, `Widgets`, `Concurrent`)
-- OpenMP
-- Optional runtime GPU acceleration: OpenCL ICD (`opencl-mesa` / `rocm-opencl-runtime` / `nvidia-utils` / `intel-compute-runtime`)
+---
 
-## Build & Run
+## Описание параметров
+
+### Область CFD и решатель
+- **Устройство расчёта:** OpenCL GPU (рекомендуется) или многопоточный CPU OpenMP.
+- **Режим области:**
+  - *Периодическая ячейка* — вырезает повторяющийся элемент решётки из центра модели с периодическими боковыми границами X/Y; даёт максимальное разрешение ($0.10\text{–}0.20\text{ мм}$) для гироидных, сотовых, шевронных и лабиринтных структур.
+  - *Полное круглое окно* — моделирует весь проходной диаметр вентилятора (для радиальных спиц, логотипов и непериодических деталей).
+- **Шаг вокселя (`dx`, мм):** размер кубической ячейки 3D-сетки. Оптимально `0.125–0.200 мм` для периодической ячейки и `0.45–0.65 мм` для полного окна.
+- **Размер блока (`XY`, мм):** ширина и высота вырезки в режиме периодической ячейки (рекомендуется задавать кратной периоду рисунка, например `22.0 мм` при шаге сетки 11 мм).
+- **Направление потока:** `+Z` (вперёд) или `-Z` (в обратную сторону) для проверки асимметричных решёток.
+- **Скорости `U` (м/с):** список скоростей потока через запятую (например, `0.40, 0.80, 1.50`) для построения кривой сопротивления $\Delta P(U)$.
+- **Шагов на скорость:** длительность итераций LBM для одной скорости (рекомендуется `4000–5000`).
+- **Решёточная `u_lat`:** безразмерная скорость входа в LBM (`0.012` по умолчанию). При возникновении неустойчивости уменьшите до `0.008–0.010`.
+
+### Вентилятор и монтаж
+- **Пресет / Макс. поток (`CFM`) / Макс. давление (`мм H2O`) / Обороты:** паспортные характеристики вентилятора.
+- **Диаметр окна / ступицы (`мм`):** внутренний диаметр обечайки рамки (обычно `114 мм` для 120 мм вентилятора) и диаметр центральной ступицы (`40–44 мм`).
+- **Форма кривой P–Q:** *Типичная SP* ($P = P_{\max}(1 - 0.65q - 0.35q^2)$), *Линейная* ($1 - q$) или *Выпуклая* ($1 - q^{1.6}$).
+- **Способ монтажа:** *Вплотную* (поток идёт через кольцевую зону $\pi(R_{\text{окна}}^2 - R_{\text{ступицы}}^2)$) или *Через проставку 5–10 мм* (поток распределяется на полный круг $\pi R_{\text{окна}}^2$).
+
+---
+
+## Сборка и установка
+
+### Зависимости (Arch Linux / CachyOS)
+- `cmake`, `ninja`, компилятор C++20 (`gcc` / `clang`)
+- `qt6-base`
+- OpenMP (`gcc-libs` / `openmp`)
+- Для GPU-ускорения: `opencl-mesa` (AMD/Intel) или проприетарный драйвер OpenCL (NVIDIA/ROCm)
+
+### Команды сборки и установки
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-# Launch GUI (optionally pass an .stl file)
-./build/fan-grille-cfd /path/to/grille.stl
-
-# Headless CLI smoke test
-./build/fan-grille-cfd --smoke-test /path/to/grille.stl
+# Установка в ~/.local/bin/fan-grille-cfd
+cmake --install build --prefix ~/.local
 ```
 
-## License
+### Запуск
+
+```bash
+# Графический интерфейс (можно сразу передать путь к .stl)
+fan-grille-cfd /путь/к/решётке.stl
+
+# Консольный тест без GUI
+fan-grille-cfd --smoke-test /путь/к/решётке.stl
+```
+
+## Лицензия
 
 MIT

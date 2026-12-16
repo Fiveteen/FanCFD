@@ -33,19 +33,19 @@ inline double triSignedVol6(const Triangle& t) {
 bool StlMesh::load(const std::string& filepath, std::string& err_out) {
     std::ifstream ifs(filepath, std::ios::binary | std::ios::ate);
     if (!ifs) {
-        err_out = "Cannot open STL file: " + filepath;
+        err_out = "Не удалось открыть STL-файл: " + filepath;
         return false;
     }
     const std::streamsize fsize = ifs.tellg();
     if (fsize < 84) {
-        err_out = "File too small to be a valid STL";
+        err_out = "Файл слишком мал для корректного STL";
         return false;
     }
     ifs.seekg(0, std::ios::beg);
 
     std::vector<uint8_t> buf(static_cast<size_t>(fsize));
     if (!ifs.read(reinterpret_cast<char*>(buf.data()), fsize)) {
-        err_out = "Failed to read STL file";
+        err_out = "Ошибка чтения STL-файла";
         return false;
     }
 
@@ -87,7 +87,7 @@ bool StlMesh::load(const std::string& filepath, std::string& err_out) {
             }
         }
         if (tris.empty()) {
-            err_out = "Invalid binary/ASCII STL format";
+            err_out = "Неподдерживаемый или повреждённый формат STL (ожидался Binary или ASCII)";
             return false;
         }
     }

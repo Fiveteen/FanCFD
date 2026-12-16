@@ -12,14 +12,15 @@
 
 namespace {
 
+/// Консольный тест полного пайплайна (STL -> вокселизация -> GPU/CPU LBM -> рабочая точка P-Q).
 int runSmokeTest(const std::string& stl_path) {
     StlMesh mesh;
     std::string err;
     if (!mesh.load(stl_path, err)) {
-        std::fprintf(stderr, "STL load failed: %s\n", err.c_str());
+        std::fprintf(stderr, "Ошибка загрузки STL: %s\n", err.c_str());
         return 1;
     }
-    std::printf("STL loaded: %zu tris, %.2fx%.2fx%.2f mm, vol=%.1f mm3\n",
+    std::printf("STL загружен: %zu треугольников, %.2fx%.2fx%.2f мм, объём=%.1f мм^3\n",
                 mesh.tris.size(), mesh.sizeX(), mesh.sizeY(), mesh.sizeZ(), mesh.volume_mm3);
 
     VoxelConfig vc;
@@ -28,13 +29,13 @@ int runSmokeTest(const std::string& stl_path) {
     vc.cell_width_mm = 22.0;
     vc.cell_height_mm = 22.0;
     VoxelGrid grid = voxelizeStl(mesh, vc);
-    std::printf("Voxelized: %dx%dx%d, porosity=%.2f%%, straightZ=%.2f%%, Dh=%.3f mm\n",
+    std::printf("Вокселизация: %dx%dx%d, пористость=%.2f%%, прямой просвет Z=%.2f%%, Dh=%.3f мм\n",
                 grid.nx, grid.ny, grid.nz, grid.porosity * 100.0,
                 grid.los_open_frac * 100.0, grid.hydraulic_diam_mm);
 
     auto devs = enumerateComputeDevices();
     for (size_t i = 0; i < devs.size(); ++i) {
-        std::printf("Device[%zu]: %s (%s)\n", i, devs[i].name.c_str(), devs[i].details.c_str());
+        std::printf("Устройство[%zu]: %s (%s)\n", i, devs[i].name.c_str(), devs[i].details.c_str());
     }
 
     std::atomic<bool> cancel{false};
@@ -49,10 +50,10 @@ int runSmokeTest(const std::string& stl_path) {
             grid, rc, devs[0], cancel, nullptr,
             [](const std::string& msg) { std::printf("%s\n", msg.c_str()); });
         if (!res.ok) {
-            std::fprintf(stderr, "Simulation failed: %s\n", res.error.c_str());
+            std::fprintf(stderr, "Ошибка симуляции: %s\n", res.error.c_str());
             return 2;
         }
-        std::printf("-> U=%.2f m/s: dP=%.2f Pa (%.2f mmH2O), K=%.2f (%.1fs)\n",
+        std::printf("-> U=%.2f м/с: dP=%.2f Па (%.2f мм H2O), K=%.2f (%.1f с)\n",
                     res.U_phys, res.dp_pa, res.dp_mmh2o, res.K_loss, res.elapsed_sec);
         pts.push_back({res.U_phys, res.dp_pa, res.K_loss});
     }
@@ -61,8 +62,8 @@ int runSmokeTest(const std::string& stl_path) {
     fitDarcyForchheimer(pts, a, b);
     FanSpec fan = defaultFanPresets()[0];
     OperatingPoint op = solveOperatingPoint(fan, a, b);
-    std::printf("Darcy-Forchheimer: dP(U) = %.2f*U + %.2f*U^2 Pa\n", a, b);
-    std::printf("Fan [%s]: %.1f CFM (-%.1f%%) @ %.2f mmH2O (%.1f Pa)\n",
+    std::printf("Дарси-Форхгеймер: dP(U) = %.2f*U + %.2f*U^2 Па\n", a, b);
+    std::printf("Вентилятор [%s]: %.1f CFM (-%.1f%%) @ %.2f мм H2O (%.1f Па)\n",
                 fan.name.c_str(), op.q_cfm, op.flow_loss_pct, op.dp_mmh2o, op.dp_pa);
     return 0;
 }

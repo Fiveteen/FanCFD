@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FanGrilleCFD
+GenericName=3D CFD-анализатор решёток вентиляторов
+Comment=3D GPU LBM аэродинамическая продувка STL-решёток вентиляторов и расчёт P–Q рабочей точки
+Exec=fan-grille-cfd %f
+Terminal=false
+Categories=Science;Engineering;Graphics;
+MimeType=model/stl;application/sla;

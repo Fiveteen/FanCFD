@@ -65,7 +65,7 @@ void PqChartWidget::paintEvent(QPaintEvent*) {
     tf.setPointSizeF(tf.pointSizeF() + 2.0);
     p.setFont(tf);
     p.drawText(QRectF(margin_l, 8, plot.width(), 24), Qt::AlignLeft | Qt::AlignVCenter,
-               QString::fromStdString(m_fan.name) + " — P–Q Curve & Grille Resistance");
+               QString::fromStdString(m_fan.name) + " — Напорная кривая P–Q и сопротивление сетки");
 
     // Grid lines
     p.setFont(font());
@@ -93,11 +93,11 @@ void PqChartWidget::paintEvent(QPaintEvent*) {
     // Axes labels
     p.setPen(text_col);
     p.drawText(QRectF(plot.left(), full.bottom() - 24, plot.width(), 20), Qt::AlignCenter,
-               "Airflow (CFM)");
+               "Воздушный поток, CFM");
     p.save();
     p.translate(16, plot.center().y());
     p.rotate(-90);
-    p.drawText(QRectF(-100, -10, 200, 20), Qt::AlignCenter, "Static Pressure (mmH2O)");
+    p.drawText(QRectF(-120, -10, 240, 20), Qt::AlignCenter, "Статическое давление, мм H2O");
     p.restore();
 
     // Border
@@ -184,7 +184,7 @@ void PqChartWidget::paintEvent(QPaintEvent*) {
     p.restore();
 
     // Legend box in top-right of plot
-    const double leg_w = 270.0;
+    const double leg_w = 305.0;
     const double leg_h = m_op.valid ? 106.0 : 62.0;
     QRectF leg(plot.right() - leg_w - 10, plot.top() + 10, leg_w, leg_h);
     p.setBrush(dark ? QColor(30, 33, 42, 225) : QColor(255, 255, 255, 230));
@@ -199,17 +199,17 @@ void PqChartWidget::paintEvent(QPaintEvent*) {
         p.drawText(QRectF(leg.left() + 42, y - 10, leg.width() - 50, 20),
                    Qt::AlignLeft | Qt::AlignVCenter, label);
     };
-    drawLegItem(0, QColor(59, 130, 246), Qt::SolidLine, "Fan P-Q curve");
-    drawLegItem(1, QColor(16, 185, 129), Qt::DashLine, "Ref wire/hex grille (K=1.0)");
+    drawLegItem(0, QColor(59, 130, 246), Qt::SolidLine, "Кривая вентилятора P–Q");
+    drawLegItem(1, QColor(16, 185, 129), Qt::DashLine, "Эталон: сотовая/проволочная сетка (K=1.0)");
     if (m_op.valid) {
-        drawLegItem(2, QColor(239, 68, 68), Qt::SolidLine, "Tested STL grille (GPU CFD)");
+        drawLegItem(2, QColor(239, 68, 68), Qt::SolidLine, "Испытуемая STL-сетка (GPU CFD)");
         p.setPen(text_col);
         QFont bf = font();
         bf.setBold(true);
         p.setFont(bf);
         p.drawText(QRectF(leg.left() + 12, leg.top() + 76, leg.width() - 24, 22),
                    Qt::AlignLeft | Qt::AlignVCenter,
-                   QString("Op: %1 CFM (-%2%) @ %3 mmH2O")
+                   QString("Точка: %1 CFM (-%2%) @ %3 мм H2O")
                        .arg(m_op.q_cfm, 0, 'f', 1)
                        .arg(m_op.flow_loss_pct, 0, 'f', 1)
                        .arg(m_op.dp_mmh2o, 0, 'f', 2));

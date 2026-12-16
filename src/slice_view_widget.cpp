@@ -127,7 +127,7 @@ void SliceViewWidget::paintEvent(QPaintEvent*) {
 
     if (m_xy_img.isNull()) {
         p.setPen(text_col);
-        p.drawText(rect(), Qt::AlignCenter, "Load an STL file to inspect cross-sections and CFD velocity field");
+        p.drawText(rect(), Qt::AlignCenter, "Загрузите STL-файл решётки для просмотра срезов геометрии и поля скоростей CFD");
         return;
     }
 
@@ -144,14 +144,14 @@ void SliceViewWidget::paintEvent(QPaintEvent*) {
     p.setFont(bf);
     p.setPen(text_col);
     p.drawText(QRect(pad, pad, half_w, header_h), Qt::AlignLeft | Qt::AlignVCenter,
-               QString("XY Cross-Section (Z = %1 / %2 mm)")
+               QString("Срез XY (Z = %1 / %2 мм)")
                    .arg((m_z_idx + 0.5) * m_grid.dx_mm, 0, 'f', 2)
                    .arg(m_grid.nz * m_grid.dx_mm, 0, 'f', 2));
 
     QString right_title = m_has_flow
-        ? QString("Live CFD XZ Velocity Field |u|/U_in (inlet -> outlet, max ~%1x)")
+        ? QString("Поле скоростей CFD XZ |u|/U_вх (вход -> выход, макс ~%1x)")
               .arg(std::min(m_u_max_norm, 6.0), 0, 'f', 1)
-        : QString("XZ Profile (Y = mid, Z horizontal)");
+        : QString("Профиль XZ (центр по Y, ось Z горизонтально)");
     p.drawText(QRect(2 * pad + half_w, pad, half_w, header_h),
                Qt::AlignLeft | Qt::AlignVCenter, right_title);
 
